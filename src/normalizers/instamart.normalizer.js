@@ -1,5 +1,7 @@
 // Turns Instamart responses into the service's product schema:
-//   { platform, productId, name, brand, quantity, price, mrp, inStock, imageUrl, fetchedAt }
+//   { platform, productId, name, brand, quantity, price, mrp, inStock, imageUrl, spinId, skuId, fetchedAt }
+// price and mrp are null when missing, never 0. spinId and skuId identify the
+// chosen pack in Instamart's cart.
 //
 // Two raw shapes are accepted:
 //   - flat products:  { products: [{ id, name, brand, quantity, price, mrp, inStock, imageUrl }] }
@@ -7,29 +9,61 @@
 
 const IMAGE_BASE_URL = "https://instamart-media-assets.swiggy.com/swiggy/image/upload/";
 
+/** Rupees from a number, numeric text or { units, nanos }. Missing, zero or unreadable is null. */
 const money = (amount) => {
-  if (amount == null) return null;
-  if (typeof amount === "number") return amount;
-  const units = Number(amount.units ?? 0);
-  const nanos = Number(amount.nanos ?? 0);
-  if (!Number.isFinite(units)) return null;
-  return units + nanos / 1e9;
+  if (amount == null || amount === "") return null;
+  let value;
+  if (typeof amount === "object") {
+    if (amount.units == null || amount.units === "") return null;
+    value = Number(amount.units) + Number(amount.nanos ?? 0) / 1e9;
+  } else {
+    value = Number(amount);
+  }
+  return Number.isFinite(value) && value > 0 ? value : null;
 };
+
+/** How many packs a size or name states: "2 x 5 kg", "5 kg x 2" and "Pack of 2" are 2, "5 kg" is 1. */
+export function packCount(...texts) {
+  for (const text of texts) {
+    const t = String(text ?? "");
+    const m =
+      /\bpack\s+of\s+(\d{1,2})\b/i.exec(t) ??
+      /(?:^|[\s(])(\d{1,2})\s*[x×]\s*\d/i.exec(t) ??
+      /[x×]\s*(\d{1,2})(?:\s*(?:units?|packs?|pcs?|pieces?))?\s*\)?\s*$/i.exec(t);
+    if (m) return Math.max(1, Number(m[1]));
+  }
+  return 1;
+}
+
+/** The pack to show: the fewest packs, then the one Instamart lists, then the first. */
+function choosePack(raw) {
+  let best = null;
+  for (const v of raw.variations) {
+    if (!v || typeof v !== "object") continue;
+    const packs = packCount(v.quantityDescription, v.displayName ?? raw.displayName);
+    const listed = v.listingVariant === true;
+    if (!best || packs < best.packs || (packs === best.packs && listed && !best.listed)) best = { v, packs, listed };
+  }
+  return best?.v ?? {};
+}
 
 export function normalizeProduct(raw, fetchedAt = new Date().toISOString()) {
   if (Array.isArray(raw?.variations)) {
-    const v = raw.variations[0] ?? {};
+    const v = choosePack(raw);
     const imageId = v.imageIds?.[0];
+    const mrp = money(v.price?.mrp);
     return {
       platform: "instamart",
       productId: raw.productId ?? v.spinId ?? v.skuId ?? null,
-      name: raw.displayName ?? v.displayName ?? null,
+      name: v.displayName ?? raw.displayName ?? null,
       brand: raw.brand ?? v.brandName ?? null,
       quantity: v.quantityDescription ?? null,
-      price: money(v.price?.offerPrice),
-      mrp: money(v.price?.mrp),
-      inStock: raw.inStock ?? v.inventory?.inStock ?? null,
+      price: money(v.price?.offerPrice) ?? mrp,
+      mrp,
+      inStock: v.inventory?.inStock ?? raw.inStock ?? null,
       imageUrl: imageId ? `${IMAGE_BASE_URL}${imageId}` : null,
+      spinId: v.spinId ?? null,
+      skuId: v.skuId ?? null,
       fetchedAt,
     };
   }
@@ -40,12 +74,35 @@ export function normalizeProduct(raw, fetchedAt = new Date().toISOString()) {
     name: raw.name,
     brand: raw.brand ?? null,
     quantity: raw.quantity ?? null,
-    price: raw.price ?? null,
-    mrp: raw.mrp ?? null,
+    price: money(raw.price),
+    mrp: money(raw.mrp),
     inStock: raw.inStock ?? null,
     imageUrl: raw.imageUrl ?? null,
+    spinId: raw.spinId ?? null,
+    skuId: raw.skuId ?? null,
     fetchedAt,
   };
+}
+
+/**
+ * A search page's products, wherever the layout puts them. Rows without an id,
+ * name or price cannot be shown or compared: they are dropped and counted.
+ */
+export function normalizeSearch(body, fetchedAt = new Date().toISOString()) {
+  const products = [];
+  let dropped = 0;
+  const walk = (node, depth) => {
+    if (node == null || typeof node !== "object" || depth > 40) return;
+    if (!Array.isArray(node) && node.productId != null && Array.isArray(node.variations)) {
+      const product = normalizeProduct(node, fetchedAt);
+      if (product.name && product.price != null) products.push(product);
+      else dropped += 1;
+      return;
+    }
+    for (const child of Object.values(node)) walk(child, depth + 1);
+  };
+  walk(body?.data, 0);
+  return { products, dropped };
 }
 
 export function normalizeProducts(data) {

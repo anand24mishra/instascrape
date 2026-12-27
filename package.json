@@ -7,6 +7,7 @@
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
     "test": "vitest run",
+    "bench": "node src/bench.js",
     "scrape": "node src/instamart.js",
     "subcategories": "node src/subcategories.js"
   },

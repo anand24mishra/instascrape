@@ -36,6 +36,15 @@ export function loadInstamartConfig(env = process.env) {
     // Collections paginate via nextOffset; the provider never goes past this offset.
     maxCollectionOffset: num(env.INSTAMART_MAX_COLLECTION_OFFSET, 7),
 
+    // Live search (one shopper waiting), separate from the crawler's slow pacing.
+    live: {
+      pages: num(env.INSTAMART_LIVE_PAGES, 2),
+      deadlineMs: num(env.INSTAMART_LIVE_DEADLINE_MS, 2_800),
+      secondTryMs: num(env.INSTAMART_LIVE_SECOND_TRY_MS, 1_200),
+      maxConcurrent: num(env.INSTAMART_LIVE_MAX_CONCURRENT, 20),
+      cacheTtlMs: num(env.INSTAMART_LIVE_CACHE_TTL_MS, 10 * 60_000),
+    },
+
     // "off" keeps checkpoints in memory only.
     checkpointPath: env.INSTAMART_CHECKPOINT_PATH || ".cache/instamart-checkpoint.json",
     checkpointMaxAgeMs: num(env.INSTAMART_CHECKPOINT_MAX_AGE_MS, 48 * 60 * 60_000),
