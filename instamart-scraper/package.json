@@ -1,0 +1,23 @@
+{
+  "name": "instamart-scraper",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Searches Instamart in a real browser and extracts product names, prices, MRP and availability",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "login": "node src/login.js",
+    "start": "node src/main.js",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "dotenv": "^18.0.10",
+    "patchright-core": "^1.66.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "vitest": "^5.1.2"
+  }
+}
