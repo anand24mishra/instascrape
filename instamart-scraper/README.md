@@ -31,8 +31,8 @@ Needs Node.js 22.12 or newer and Google Chrome.
 
 ## Run
 
-    npm run demo
-    npm run demo -- --query "atta,rice" --pages 2
+    npm run start
+    npm run start -- --query "atta,rice" --pages 2
 
 The script launches Chrome, connects (through the proxy if enabled), sets the location, searches, prints the
 products, and reports speed and accuracy. Results are saved in `output/` as JSON and CSV.
